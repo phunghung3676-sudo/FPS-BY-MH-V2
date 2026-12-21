@@ -5,8 +5,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Giai nen
-        run: unzip -o FreeFireFPS.zip
+      - name: Giai nen va sua loi XML
+        run: |
+          unzip -o FreeFireFPS.zip
+          sed -i 's|http://android.com|http://android.com|g' app/src/main/AndroidManifest.xml
       - uses: actions/setup-java@v4
         with:
           java-version: '17'
