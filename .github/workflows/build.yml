@@ -8,9 +8,10 @@ jobs:
       - name: Giai nen va tao Manifest chuan
         run: |
           unzip -o FreeFireFPS.zip
-          cat << 'EOF' > app/src/main/AndroidManifest.xml
+          NS="http://schemas.android"".""com/apk/res/android"
+          cat << EOF > app/src/main/AndroidManifest.xml
           <?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="http://android.com">
+          <manifest xmlns:android="$NS">
               <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
@@ -25,7 +26,7 @@ jobs:
                   <service android:name=".FpsService" android:exported="false" android:foregroundServiceType="specialUse" />
                   <provider
                       android:name="rikka.shizuku.ShizukuProvider"
-                      android:authorities="${applicationId}.shizuku"
+                      android:authorities="\${applicationId}.shizuku"
                       android:multiprocess="false"
                       android:enabled="true"
                       android:exported="true"
