@@ -127,7 +127,6 @@ jobs:
               private lateinit var tv: TextView
               private var running = false
               private val handler = Handler(Looper.getMainLooper())
-              private var layer: String? = null
 
               override fun onCreate() {
                   super.onCreate()
@@ -153,40 +152,52 @@ jobs:
                   running = true
                   thread {
                       while (running) {
-                          val fps = getFps()
-                          handler.post { if (running) tv.text = if (fps > 0) "FPS  $fps" else "FPS  --" }
+                          val res = getFpsText()
+                          handler.post { if (running) tv.text = res }
                           Thread.sleep(1000)
                       }
                   }
               }
 
-              private fun getFps(): Int {
-                  if (!Shizuku.pingBinder()) return -1
+              private fun getFpsText(): String {
+                  if (!Shizuku.pingBinder()) return "FPS  NO-SHZ"
                   try {
-                      if (layer == null) {
-                          layer = runCmd("dumpsys SurfaceFlinger --list").lines().firstOrNull {
-                              (it.contains("freefireth") || it.contains("freefiremax")) && it.contains("SurfaceView")
-                          }?.trim()
-                      }
-                      val l = layer ?: return -1
-                      val lines = runCmd("dumpsys SurfaceFlinger --latency \"$l\"").lines().filter { it.isNotBlank() }
-                      if (lines.size <= 1) { layer = null; return -1 }
-                      var count = 0
-                      var minT = Long.MAX_VALUE
-                      var maxT = Long.MIN_VALUE
-                      for (i in 1 until lines.size) {
-                          val t = lines[i].trim().split("\\s+".toRegex()).getOrNull(1)?.toLongOrNull() ?: 0L
-                          if (t > 0 && t != Long.MAX_VALUE) {
-                              count++
-                              if (t < minT) minT = t
-                              if (t > maxT) maxT = t
+                      // Lay danh sach tat ca cac layer do hoa tren he thong
+                      val rawLayers = runCmd("dumpsys SurfaceFlinger --list")
+                      val layers = rawLayers.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                      if (layers.isEmpty()) return "FPS  NO-LYR"
+
+                      // Uu tien tim layer cua Free Fire, neu khong co thi lay layer SurfaceView hoac App bat ky
+                      val candidates = layers.filter {
+                          it.contains("freefire", ignoreCase = true) ||
+                          it.contains("SurfaceView", ignoreCase = true) ||
+                          (it.contains("#0") && !it.contains("StatusBar") && !it.contains("NavigationBar") && !it.contains("SystemUI") && !it.contains("Sprite") && !it.contains("Wallpaper"))
+                      }.reversed()
+
+                      for (target in candidates) {
+                          val lines = runCmd("dumpsys SurfaceFlinger --latency \"$target\"").lines().filter { it.isNotBlank() }
+                          if (lines.size > 2) {
+                              var count = 0
+                              var minT = Long.MAX_VALUE
+                              var maxT = Long.MIN_VALUE
+                              for (i in 1 until lines.size) {
+                                  val t = lines[i].trim().split("\\s+".toRegex()).getOrNull(1)?.toLongOrNull() ?: 0L
+                                  if (t > 0 && t != Long.MAX_VALUE) {
+                                      count++
+                                      if (t < minT) minT = t
+                                      if (t > maxT) maxT = t
+                                  }
+                              }
+                              if (count > 1 && maxT > minT) {
+                                  val fps = Math.round((count - 1) / ((maxT - minT) / 1e9)).toInt().coerceIn(1, 144)
+                                  return "FPS  $fps"
+                              }
                           }
                       }
-                      if (count > 1 && maxT > minT) return Math.round((count - 1) / ((maxT - minT) / 1e9)).toInt()
+                      return "FPS  IDLE"
                   } catch (e: Exception) {
-                      layer = null
+                      return "FPS  ERR"
                   }
-                  return -1
               }
 
               private fun runCmd(c: String): String {
