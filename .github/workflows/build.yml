@@ -43,20 +43,28 @@ jobs:
           import android.content.Context
           import android.content.Intent
           import android.content.pm.PackageManager
+          import android.graphics.Bitmap
+          import android.graphics.Canvas
           import android.graphics.Color
+          import android.graphics.Paint
+          import android.graphics.Rect
           import android.net.Uri
           import android.os.Build
           import android.os.Bundle
           import android.provider.Settings
           import android.text.InputType
+          import android.view.View
           import android.widget.Button
           import android.widget.EditText
           import android.widget.LinearLayout
           import android.widget.ScrollView
+          import android.widget.SeekBar
           import android.widget.TextView
           import android.widget.Toast
           import androidx.appcompat.app.AppCompatActivity
           import rikka.shizuku.Shizuku
+          import java.io.BufferedReader
+          import java.io.InputStreamReader
           import kotlin.concurrent.thread
 
           class MainActivity : AppCompatActivity() {
@@ -164,10 +172,7 @@ jobs:
                       setTextColor(Color.WHITE)
                   }
                   boostBtn.setOnClickListener {
-                      if (!Shizuku.pingBinder() || Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
-                          Toast.makeText(this@MainActivity, "Vui long bat va cap quyen Shizuku truoc!", Toast.LENGTH_SHORT).show()
-                          return@setOnClickListener
-                      }
+                      if (!checkShizukuReady()) return@setOnClickListener
                       boostBtn.text = "Dang toi uu he thong..."
                       boostBtn.isEnabled = false
                       thread {
@@ -181,7 +186,7 @@ jobs:
                               "cmd thermalservice override-status 0",
                               "am kill-all"
                           ).joinToString(" ; ")
-                          runShizukuBoost(cmds)
+                          runShizukuCmd(cmds)
                           runOnUiThread {
                               boostBtn.text = "TOI UU GIAM LAG (SHIZUKU)"
                               boostBtn.isEnabled = true
@@ -191,11 +196,114 @@ jobs:
                   }
                   layout.addView(boostBtn)
 
-                  // Khu vuc danh sach ung dung tu chon
+                  // Khu vuc Anh minh hoa + Thanh truot chinh do mo do hoa tu 1% den 100%
+                  var selectedPercent = prefs.getInt("gfx_percent", 60).coerceIn(1, 100)
+
+                  fun getHintText(pct: Int): String {
+                      return when {
+                          pct >= 80 -> "Net chuan (May manh)"
+                          pct >= 60 -> "Can bang (Giam lag nhe, nhin ro)"
+                          pct >= 40 -> "Khuyen dung (Tang FPS ro ret)"
+                          else -> "Sieu mo (Toi da FPS cho may yeu)"
+                      }
+                  }
+
+                  val gfxLabel = TextView(this).apply {
+                      text = "\nDO NET DO HOA: $selectedPercent% - ${getHintText(selectedPercent)}"
+                      textSize = 14f
+                      setPadding(0, 16, 0, 8)
+                  }
+                  layout.addView(gfxLabel)
+
+                  val previewView = GfxPreviewView(this).apply {
+                      scalePercent = selectedPercent
+                      layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 340).apply {
+                          setMargins(0, 4, 0, 12)
+                      }
+                  }
+                  layout.addView(previewView)
+
+                  val applyGfxBtn = Button(this).apply {
+                      text = "AP DUNG ($selectedPercent%)"
+                      setBackgroundColor(Color.parseColor("#EF6C00"))
+                      setTextColor(Color.WHITE)
+                      layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                  }
+
+                  val seekBar = SeekBar(this).apply {
+                      max = 99
+                      progress = selectedPercent - 1
+                      setPadding(16, 12, 16, 20)
+                      setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                          override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                              selectedPercent = p + 1
+                              gfxLabel.text = "\nDO NET DO HOA: $selectedPercent% - ${getHintText(selectedPercent)}"
+                              applyGfxBtn.text = "AP DUNG ($selectedPercent%)"
+                              previewView.scalePercent = selectedPercent
+                              previewView.invalidate()
+                          }
+                          override fun onStartTrackingTouch(sb: SeekBar?) {}
+                          override fun onStopTrackingTouch(sb: SeekBar?) {
+                              prefs.edit().putInt("gfx_percent", selectedPercent).apply()
+                          }
+                      })
+                  }
+                  layout.addView(seekBar)
+
+                  val gfxRow = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      setPadding(0, 4, 0, 8)
+                  }
+
+                  applyGfxBtn.setOnClickListener {
+                      if (!checkShizukuReady()) return@setOnClickListener
+                      val safePercent = selectedPercent.coerceAtLeast(10)
+                      val scale = safePercent / 100.0
+                      thread {
+                          val sizeOut = runShizukuCmd("wm size")
+                          val denOut = runShizukuCmd("wm density")
+                          val sMatch = Regex("Physical size:\\s*(\\d+)x(\\d+)").find(sizeOut)
+                          val dMatch = Regex("Physical density:\\s*(\\d+)").find(denOut)
+                          if (sMatch != null && dMatch != null) {
+                              val w = (sMatch.groupValues[1].toInt() * scale).toInt()
+                              val h = (sMatch.groupValues[2].toInt() * scale).toInt()
+                              val d = (dMatch.groupValues[1].toInt() * scale).toInt().coerceAtLeast(72)
+                              runShizukuCmd("wm size ${w}x${h} ; wm density $d")
+                              runOnUiThread {
+                                  Toast.makeText(this@MainActivity, "Da chinh do hoa $selectedPercent% (${w}x${h})", Toast.LENGTH_LONG).show()
+                              }
+                          }
+                      }
+                  }
+
+                  val resetGfxBtn = Button(this).apply {
+                      text = "GOC 100%"
+                      setBackgroundColor(Color.parseColor("#37474F"))
+                      setTextColor(Color.WHITE)
+                      layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                      setOnClickListener {
+                          if (!checkShizukuReady()) return@setOnClickListener
+                          selectedPercent = 100
+                          seekBar.progress = 99
+                          previewView.scalePercent = 100
+                          previewView.invalidate()
+                          prefs.edit().putInt("gfx_percent", 100).apply()
+                          thread {
+                              runShizukuCmd("wm size reset ; wm density reset")
+                              runOnUiThread {
+                                  Toast.makeText(this@MainActivity, "Da khoi phuc do hoa goc 100%!", Toast.LENGTH_SHORT).show()
+                              }
+                          }
+                      }
+                  }
+                  gfxRow.addView(applyGfxBtn)
+                  gfxRow.addView(resetGfxBtn)
+                  layout.addView(gfxRow)
+
                   layout.addView(TextView(this).apply {
                       text = "\nDANH SACH UNG DUNG CUA BAN:"
                       textSize = 15f
-                      setPadding(0, 16, 0, 8)
+                      setPadding(0, 12, 0, 8)
                   })
 
                   val addAppBtn = Button(this).apply {
@@ -214,6 +322,79 @@ jobs:
 
                   refreshSavedAppsList(prefs)
                   setContentView(scrollView)
+              }
+
+              // View ve anh minh hoa mo phong do mo trong game theo %
+              class GfxPreviewView(context: Context) : View(context) {
+                  var scalePercent: Int = 60
+                  private val paint = Paint()
+
+                  override fun onDraw(canvas: Canvas) {
+                      super.onDraw(canvas)
+                      val w = width.coerceAtLeast(100)
+                      val h = height.coerceAtLeast(100)
+
+                      // Tao anh goc do net cao 400x200
+                      val baseW = 400
+                      val baseH = 200
+                      val baseBmp = Bitmap.createBitmap(baseW, baseH, Bitmap.Config.ARGB_8888)
+                      val c = Canvas(baseBmp)
+
+                      // Ve bau troi va mat dat
+                      paint.color = Color.parseColor("#4FC3F7")
+                      c.drawRect(0f, 0f, baseW.toFloat(), baseH * 0.6f, paint)
+                      paint.color = Color.parseColor("#558B2F")
+                      c.drawRect(0f, baseH * 0.6f, baseW.toFloat(), baseH.toFloat(), paint)
+
+                      // Ve nui va nha o xa
+                      paint.color = Color.parseColor("#2E7D32")
+                      c.drawCircle(90f, baseH * 0.6f, 55f, paint)
+                      paint.color = Color.parseColor("#D7CCC8")
+                      c.drawRect(260f, baseH * 0.42f, 340f, baseH * 0.6f, paint)
+                      paint.color = Color.parseColor("#BF360C")
+                      c.drawRect(255f, baseH * 0.37f, 345f, baseH * 0.42f, paint)
+
+                      // Ve nhan vat/muc tieu o giua
+                      paint.color = Color.parseColor("#FFCA28")
+                      c.drawCircle(200f, 75f, 14f, paint) // Dau
+                      paint.color = Color.parseColor("#1565C0")
+                      c.drawRect(184f, 92f, 216f, 145f, paint) // Ao
+                      paint.color = Color.parseColor("#212121")
+                      c.drawRect(186f, 145f, 198f, 180f, paint) // Chan trai
+                      c.drawRect(202f, 145f, 214f, 180f, paint) // Chan phai
+
+                      // Ve tam ngam do
+                      paint.color = Color.RED
+                      paint.strokeWidth = 3f
+                      c.drawLine(170f, 75f, 230f, 75f, paint)
+                      c.drawLine(200f, 45f, 200f, 105f, paint)
+
+                      // Ve chu minh hoa
+                      paint.color = Color.WHITE
+                      paint.textSize = 18f
+                      paint.isAntiAlias = true
+                      c.drawText("FREE FIRE - MUC DO NET: $scalePercent%", 14f, 26f, paint)
+
+                      // Thu nho anh theo % roi phong to lai de mo phong chinh xac do mo trong game
+                      val ratio = scalePercent.coerceIn(3, 100) / 100f
+                      val lowW = (baseW * ratio).toInt().coerceAtLeast(12)
+                      val lowH = (baseH * ratio).toInt().coerceAtLeast(6)
+                      val downscaled = Bitmap.createScaledBitmap(baseBmp, lowW, lowH, true)
+
+                      val dstPaint = Paint().apply { isFilterBitmap = true }
+                      canvas.drawBitmap(downscaled, null, Rect(0, 0, w, h), dstPaint)
+
+                      baseBmp.recycle()
+                      downscaled.recycle()
+                  }
+              }
+
+              private fun checkShizukuReady(): Boolean {
+                  if (!Shizuku.pingBinder() || Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+                      Toast.makeText(this, "Vui long bat va cap quyen Shizuku truoc!", Toast.LENGTH_SHORT).show()
+                      return false
+                  }
+                  return true
               }
 
               private fun startFpsOverlay() {
@@ -309,8 +490,8 @@ jobs:
                   }
               }
 
-              private fun runShizukuBoost(cmd: String) {
-                  try {
+              private fun runShizukuCmd(cmd: String): String {
+                  return try {
                       val method = Shizuku::class.java.getDeclaredMethod(
                           "newProcess",
                           Array<String>::class.java,
@@ -319,9 +500,11 @@ jobs:
                       )
                       method.isAccessible = true
                       val p = method.invoke(null, arrayOf("sh", "-c", cmd), null, null) as Process
+                      val out = BufferedReader(InputStreamReader(p.inputStream)).readText()
                       p.waitFor()
+                      out
                   } catch (e: Exception) {
-                      e.printStackTrace()
+                      ""
                   }
               }
           }
