@@ -16,7 +16,7 @@ jobs:
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
               <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
-              <application android:label="FF FPS & Boost" android:theme="@style/Theme.AppCompat.Light.DarkActionBar">
+              <application android:label="FF FPS Boost" android:theme="@style/Theme.AppCompat.Light.DarkActionBar">
                   <activity android:name=".MainActivity" android:exported="true">
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN" />
