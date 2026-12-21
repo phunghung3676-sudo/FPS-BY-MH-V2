@@ -139,7 +139,7 @@ jobs:
                   tv = TextView(this).apply {
                       text = "FPS  --"
                       setTextColor(Color.WHITE)
-                      setBackgroundColor(Color.parseColor("#B3000000"))
+                      setBackgroundColor(Color.parseColor("#FF000000"))
                       typeface = Typeface.MONOSPACE
                       textSize = 14f
                       setPadding(16, 4, 24, 4)
@@ -234,5 +234,5 @@ jobs:
         run: gradle assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: FreeFire-FPS
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: FPS PCM BYMH
+          path: app/build/outputs/apk/debug/fpspcmbyminhhung.apk
