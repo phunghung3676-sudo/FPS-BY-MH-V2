@@ -38,6 +38,7 @@ jobs:
           cat << 'EOF' > app/src/main/java/com/ff/fpsmeter/MainActivity.kt
           package com.ff.fpsmeter
 
+          import android.content.Context
           import android.content.Intent
           import android.content.pm.PackageManager
           import android.graphics.Color
@@ -45,7 +46,9 @@ jobs:
           import android.os.Build
           import android.os.Bundle
           import android.provider.Settings
+          import android.text.InputType
           import android.widget.Button
+          import android.widget.EditText
           import android.widget.LinearLayout
           import android.widget.Toast
           import androidx.appcompat.app.AppCompatActivity
@@ -55,10 +58,13 @@ jobs:
           class MainActivity : AppCompatActivity() {
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
+                  val prefs = getSharedPreferences("fps_prefs", Context.MODE_PRIVATE)
+
                   val layout = LinearLayout(this).apply {
                       orientation = LinearLayout.VERTICAL
                       setPadding(48, 48, 48, 48)
                   }
+
                   layout.addView(Button(this).apply {
                       text = "1. Cap quyen noi man hinh"
                       setOnClickListener {
@@ -69,6 +75,7 @@ jobs:
                           }
                       }
                   })
+
                   layout.addView(Button(this).apply {
                       text = "2. Cap quyen Shizuku / Stellar"
                       setOnClickListener {
@@ -83,51 +90,85 @@ jobs:
                           }
                       }
                   })
+
+                  val fakeInput = EditText(this).apply {
+                      hint = "Nhap muc Fake FPS (1 - 1000)"
+                      inputType = InputType.TYPE_CLASS_NUMBER
+                      setText(prefs.getInt("fake_target", 60).toString())
+                  }
+                  layout.addView(fakeInput)
+
+                  val modeBtn = Button(this).apply {
+                      val isFake = prefs.getBoolean("is_fake", false)
+                      text = if (isFake) "Che do: FAKE FPS (Dang bat)" else "Che do: FPS THAT (Shizuku)"
+                      setBackgroundColor(if (isFake) Color.parseColor("#1976D2") else Color.parseColor("#455A64"))
+                      setTextColor(Color.WHITE)
+                  }
+                  modeBtn.setOnClickListener {
+                      val currentFake = prefs.getBoolean("is_fake", false)
+                      val nextFake = !currentFake
+                      val targetVal = fakeInput.text.toString().toIntOrNull()?.coerceIn(1, 1000) ?: 60
+                      prefs.edit()
+                          .putBoolean("is_fake", nextFake)
+                          .putInt("fake_target", targetVal)
+                          .apply()
+                      modeBtn.text = if (nextFake) "Che do: FAKE FPS ($targetVal FPS)" else "Che do: FPS THAT (Shizuku)"
+                      modeBtn.setBackgroundColor(if (nextFake) Color.parseColor("#1976D2") else Color.parseColor("#455A64"))
+                      Toast.makeText(this@MainActivity, if (nextFake) "Da bat Fake $targetVal FPS" else "Da chuyen sang do FPS That", Toast.LENGTH_SHORT).show()
+                  }
+                  layout.addView(modeBtn)
+
                   layout.addView(Button(this).apply {
                       text = "3. Bat FPS Meter"
                       setOnClickListener {
+                          val targetVal = fakeInput.text.toString().toIntOrNull()?.coerceIn(1, 1000) ?: 60
+                          prefs.edit().putInt("fake_target", targetVal).apply()
                           if (Settings.canDrawOverlays(this@MainActivity)) {
                               val i = Intent(this@MainActivity, FpsService::class.java)
                               if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+                          } else {
+                              Toast.makeText(this@MainActivity, "Vui long cap quyen buoc 1 truoc!", Toast.LENGTH_SHORT).show()
                           }
                       }
                   })
+
                   layout.addView(Button(this).apply {
                       text = "Tat FPS Meter"
                       setOnClickListener { stopService(Intent(this@MainActivity, FpsService::class.java)) }
                   })
 
-                  layout.addView(Button(this).apply {
-                      text = "⚡ TOI UU GIAM LAG (SHIZUKU)"
+                  val boostBtn = Button(this).apply {
+                      text = "TOI UU GIAM LAG (SHIZUKU)"
                       setBackgroundColor(Color.parseColor("#D32F2F"))
                       setTextColor(Color.WHITE)
-                      setOnClickListener {
-                          if (!Shizuku.pingBinder() || Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
-                              Toast.makeText(this@MainActivity, "Vui long bat va cap quyen Shizuku truoc!", Toast.LENGTH_SHORT).show()
-                              return@setOnClickListener
-                          }
-                          text = "Dang toi uu he thong..."
-                          isEnabled = false
-                          thread {
-                              val cmds = listOf(
-                                  "settings put global window_animation_scale 0",
-                                  "settings put global transition_animation_scale 0",
-                                  "settings put global animator_duration_scale 0",
-                                  "cmd power set-fixed-performance-mode-enabled true",
-                                  "setprop debug.hwui.renderer skiagl",
-                                  "setprop debug.egl.swapinterval 1",
-                                  "cmd thermalservice override-status 0",
-                                  "am kill-all"
-                              ).joinToString(" ; ")
-                              runShizukuBoost(cmds)
-                              runOnUiThread {
-                                  text = "⚡ TOI UU GIAM LAG (SHIZUKU)"
-                                  isEnabled = true
-                                  Toast.makeText(this@MainActivity, "Da toi uu giam lag & don RAM thanh cong!", Toast.LENGTH_LONG).show()
-                              }
+                  }
+                  boostBtn.setOnClickListener {
+                      if (!Shizuku.pingBinder() || Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+                          Toast.makeText(this@MainActivity, "Vui long bat va cap quyen Shizuku truoc!", Toast.LENGTH_SHORT).show()
+                          return@setOnClickListener
+                      }
+                      boostBtn.text = "Dang toi uu he thong..."
+                      boostBtn.isEnabled = false
+                      thread {
+                          val cmds = listOf(
+                              "settings put global window_animation_scale 0",
+                              "settings put global transition_animation_scale 0",
+                              "settings put global animator_duration_scale 0",
+                              "cmd power set-fixed-performance-mode-enabled true",
+                              "setprop debug.hwui.renderer skiagl",
+                              "setprop debug.egl.swapinterval 1",
+                              "cmd thermalservice override-status 0",
+                              "am kill-all"
+                          ).joinToString(" ; ")
+                          runShizukuBoost(cmds)
+                          runOnUiThread {
+                              boostBtn.text = "TOI UU GIAM LAG (SHIZUKU)"
+                              boostBtn.isEnabled = true
+                              Toast.makeText(this@MainActivity, "Da toi uu giam lag va don RAM thanh cong!", Toast.LENGTH_LONG).show()
                           }
                       }
-                  })
+                  }
+                  layout.addView(boostBtn)
                   setContentView(layout)
               }
 
@@ -156,6 +197,7 @@ jobs:
           import android.app.NotificationChannel
           import android.app.NotificationManager
           import android.app.Service
+          import android.content.Context
           import android.content.Intent
           import android.graphics.Color
           import android.graphics.PixelFormat
@@ -171,6 +213,7 @@ jobs:
           import java.io.BufferedReader
           import java.io.InputStreamReader
           import kotlin.concurrent.thread
+          import kotlin.random.Random
 
           class FpsService : Service() {
               private lateinit var wm: WindowManager
@@ -187,7 +230,7 @@ jobs:
                   }
                   wm = getSystemService(WINDOW_SERVICE) as WindowManager
                   tv = TextView(this).apply {
-                      text = "FPS  --"
+                      text = "FPS  60"
                       setTextColor(Color.WHITE)
                       setBackgroundColor(Color.parseColor("#FF000000"))
                       typeface = Typeface.MONOSPACE
@@ -200,9 +243,19 @@ jobs:
                   }
                   wm.addView(tv, params)
                   running = true
+                  val prefs = getSharedPreferences("fps_prefs", Context.MODE_PRIVATE)
+
                   thread {
                       while (running) {
-                          val res = getFpsText()
+                          val isFake = prefs.getBoolean("is_fake", false)
+                          val res = if (isFake) {
+                              val target = prefs.getInt("fake_target", 60)
+                              val jitter = if (Random.nextInt(10) < 3) -1 else 0
+                              val displayFps = (target + jitter).coerceAtLeast(1)
+                              "FPS  $displayFps"
+                          } else {
+                              getFpsText()
+                          }
                           handler.post { if (running) tv.text = res }
                           Thread.sleep(1000)
                       }
