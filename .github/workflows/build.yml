@@ -16,6 +16,7 @@ jobs:
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
               <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
+              <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
               <application android:label="FF FPS Boost" android:theme="@style/Theme.AppCompat.Light.DarkActionBar">
                   <activity android:name=".MainActivity" android:exported="true">
                       <intent-filter>
@@ -38,6 +39,7 @@ jobs:
           cat << 'EOF' > app/src/main/java/com/ff/fpsmeter/MainActivity.kt
           package com.ff.fpsmeter
 
+          import android.app.AlertDialog
           import android.content.Context
           import android.content.Intent
           import android.content.pm.PackageManager
@@ -50,20 +52,26 @@ jobs:
           import android.widget.Button
           import android.widget.EditText
           import android.widget.LinearLayout
+          import android.widget.ScrollView
+          import android.widget.TextView
           import android.widget.Toast
           import androidx.appcompat.app.AppCompatActivity
           import rikka.shizuku.Shizuku
           import kotlin.concurrent.thread
 
           class MainActivity : AppCompatActivity() {
+              private lateinit var appListContainer: LinearLayout
+
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
                   val prefs = getSharedPreferences("fps_prefs", Context.MODE_PRIVATE)
 
+                  val scrollView = ScrollView(this)
                   val layout = LinearLayout(this).apply {
                       orientation = LinearLayout.VERTICAL
                       setPadding(48, 48, 48, 48)
                   }
+                  scrollView.addView(layout)
 
                   layout.addView(Button(this).apply {
                       text = "1. Cap quyen noi man hinh"
@@ -91,44 +99,57 @@ jobs:
                       }
                   })
 
-                  val fakeInput = EditText(this).apply {
-                      hint = "Nhap muc Fake FPS (1 - 1000)"
-                      inputType = InputType.TYPE_CLASS_NUMBER
-                      setText(prefs.getInt("fake_target", 60).toString())
+                  val rangeRow = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
                   }
-                  layout.addView(fakeInput)
+                  val minInput = EditText(this).apply {
+                      hint = "Tu (1-1000)"
+                      inputType = InputType.TYPE_CLASS_NUMBER
+                      setText(prefs.getInt("fake_min", 55).toString())
+                      layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                  }
+                  val maxInput = EditText(this).apply {
+                      hint = "Den (1-1000)"
+                      inputType = InputType.TYPE_CLASS_NUMBER
+                      setText(prefs.getInt("fake_max", 60).toString())
+                      layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                  }
+                  rangeRow.addView(minInput)
+                  rangeRow.addView(maxInput)
+                  layout.addView(rangeRow)
+
+                  fun saveRange(): Pair<Int, Int> {
+                      val v1 = minInput.text.toString().toIntOrNull()?.coerceIn(1, 1000) ?: 55
+                      val v2 = maxInput.text.toString().toIntOrNull()?.coerceIn(1, 1000) ?: 60
+                      val low = minOf(v1, v2)
+                      val high = maxOf(v1, v2)
+                      prefs.edit().putInt("fake_min", low).putInt("fake_max", high).apply()
+                      return Pair(low, high)
+                  }
 
                   val modeBtn = Button(this).apply {
                       val isFake = prefs.getBoolean("is_fake", false)
-                      text = if (isFake) "Che do: FAKE FPS (Dang bat)" else "Che do: FPS THAT (Shizuku)"
+                      val low = prefs.getInt("fake_min", 55)
+                      val high = prefs.getInt("fake_max", 60)
+                      text = if (isFake) "Che do: FAKE NGAU NHIEN ($low-$high)" else "Che do: FPS THAT (Shizuku)"
                       setBackgroundColor(if (isFake) Color.parseColor("#1976D2") else Color.parseColor("#455A64"))
                       setTextColor(Color.WHITE)
                   }
                   modeBtn.setOnClickListener {
-                      val currentFake = prefs.getBoolean("is_fake", false)
-                      val nextFake = !currentFake
-                      val targetVal = fakeInput.text.toString().toIntOrNull()?.coerceIn(1, 1000) ?: 60
-                      prefs.edit()
-                          .putBoolean("is_fake", nextFake)
-                          .putInt("fake_target", targetVal)
-                          .apply()
-                      modeBtn.text = if (nextFake) "Che do: FAKE FPS ($targetVal FPS)" else "Che do: FPS THAT (Shizuku)"
+                      val nextFake = !prefs.getBoolean("is_fake", false)
+                      val (low, high) = saveRange()
+                      prefs.edit().putBoolean("is_fake", nextFake).apply()
+                      modeBtn.text = if (nextFake) "Che do: FAKE NGAU NHIEN ($low-$high)" else "Che do: FPS THAT (Shizuku)"
                       modeBtn.setBackgroundColor(if (nextFake) Color.parseColor("#1976D2") else Color.parseColor("#455A64"))
-                      Toast.makeText(this@MainActivity, if (nextFake) "Da bat Fake $targetVal FPS" else "Da chuyen sang do FPS That", Toast.LENGTH_SHORT).show()
+                      Toast.makeText(this@MainActivity, if (nextFake) "Fake ngau nhien $low - $high FPS" else "Che do do FPS That", Toast.LENGTH_SHORT).show()
                   }
                   layout.addView(modeBtn)
 
                   layout.addView(Button(this).apply {
                       text = "3. Bat FPS Meter"
                       setOnClickListener {
-                          val targetVal = fakeInput.text.toString().toIntOrNull()?.coerceIn(1, 1000) ?: 60
-                          prefs.edit().putInt("fake_target", targetVal).apply()
-                          if (Settings.canDrawOverlays(this@MainActivity)) {
-                              val i = Intent(this@MainActivity, FpsService::class.java)
-                              if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
-                          } else {
-                              Toast.makeText(this@MainActivity, "Vui long cap quyen buoc 1 truoc!", Toast.LENGTH_SHORT).show()
-                          }
+                          saveRange()
+                          startFpsOverlay()
                       }
                   })
 
@@ -164,12 +185,128 @@ jobs:
                           runOnUiThread {
                               boostBtn.text = "TOI UU GIAM LAG (SHIZUKU)"
                               boostBtn.isEnabled = true
-                              Toast.makeText(this@MainActivity, "Da toi uu giam lag va don RAM thanh cong!", Toast.LENGTH_LONG).show()
+                              Toast.makeText(this@MainActivity, "Da toi uu giam lag & don RAM!", Toast.LENGTH_SHORT).show()
                           }
                       }
                   }
                   layout.addView(boostBtn)
-                  setContentView(layout)
+
+                  // Khu vuc danh sach ung dung tu chon
+                  layout.addView(TextView(this).apply {
+                      text = "\nDANH SACH UNG DUNG CUA BAN:"
+                      textSize = 15f
+                      setPadding(0, 16, 0, 8)
+                  })
+
+                  val addAppBtn = Button(this).apply {
+                      text = "+ THEM UNG DUNG VAO DANH SACH"
+                      setBackgroundColor(Color.parseColor("#2E7D32"))
+                      setTextColor(Color.WHITE)
+                  }
+                  addAppBtn.setOnClickListener { showAppPickerDialog(prefs) }
+                  layout.addView(addAppBtn)
+
+                  appListContainer = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setPadding(0, 16, 0, 16)
+                  }
+                  layout.addView(appListContainer)
+
+                  refreshSavedAppsList(prefs)
+                  setContentView(scrollView)
+              }
+
+              private fun startFpsOverlay() {
+                  if (Settings.canDrawOverlays(this)) {
+                      val i = Intent(this, FpsService::class.java)
+                      if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+                  } else {
+                      Toast.makeText(this, "Vui long cap quyen buoc 1 truoc!", Toast.LENGTH_SHORT).show()
+                  }
+              }
+
+              private fun showAppPickerDialog(prefs: android.content.SharedPreferences) {
+                  val pm = packageManager
+                  val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
+                      addCategory(Intent.CATEGORY_LAUNCHER)
+                  }
+                  val resolveInfos = pm.queryIntentActivities(mainIntent, 0)
+                  val appPairs = resolveInfos.map {
+                      val label = it.loadLabel(pm).toString()
+                      val pkg = it.activityInfo.packageName
+                      Pair(label, pkg)
+                  }.distinctBy { it.second }.sortedBy { it.first.lowercase() }
+
+                  val names = appPairs.map { "${it.first}\n(${it.second})" }.toTypedArray()
+
+                  AlertDialog.Builder(this)
+                      .setTitle("Chon ung dung de them")
+                      .setItems(names) { _, which ->
+                          val selected = appPairs[which]
+                          val savedSet = prefs.getStringSet("saved_apps", emptySet())?.toMutableSet() ?: mutableSetOf()
+                          savedSet.add("${selected.first}|||${selected.second}")
+                          prefs.edit().putStringSet("saved_apps", savedSet).apply()
+                          refreshSavedAppsList(prefs)
+                          Toast.makeText(this, "Da them: ${selected.first}", Toast.LENGTH_SHORT).show()
+                      }
+                      .setNegativeButton("Huy", null)
+                      .show()
+              }
+
+              private fun refreshSavedAppsList(prefs: android.content.SharedPreferences) {
+                  appListContainer.removeAllViews()
+                  val savedSet = prefs.getStringSet("saved_apps", emptySet())?.toList()?.sorted() ?: emptyList()
+
+                  if (savedSet.isEmpty()) {
+                      appListContainer.addView(TextView(this).apply {
+                          text = "(Chua co ung dung nao. Bam nut xanh o tren de them)"
+                          setTextColor(Color.GRAY)
+                      })
+                      return
+                  }
+
+                  for (entry in savedSet) {
+                      val parts = entry.split("|||")
+                      if (parts.size < 2) continue
+                      val appName = parts[0]
+                      val pkgName = parts[1]
+
+                      val row = LinearLayout(this).apply {
+                          orientation = LinearLayout.HORIZONTAL
+                          setPadding(0, 8, 0, 8)
+                      }
+
+                      val openBtn = Button(this).apply {
+                          text = "MO + FPS: $appName"
+                          layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                          setOnClickListener {
+                              startFpsOverlay()
+                              val launchIntent = packageManager.getLaunchIntentForPackage(pkgName)
+                              if (launchIntent != null) {
+                                  launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                  startActivity(launchIntent)
+                              } else {
+                                  Toast.makeText(this@MainActivity, "Khong mo duoc $appName", Toast.LENGTH_SHORT).show()
+                              }
+                          }
+                      }
+
+                      val delBtn = Button(this).apply {
+                          text = "X"
+                          setBackgroundColor(Color.parseColor("#B71C1C"))
+                          setTextColor(Color.WHITE)
+                          setOnClickListener {
+                              val currentSet = prefs.getStringSet("saved_apps", emptySet())?.toMutableSet() ?: mutableSetOf()
+                              currentSet.remove(entry)
+                              prefs.edit().putStringSet("saved_apps", currentSet).apply()
+                              refreshSavedAppsList(prefs)
+                          }
+                      }
+
+                      row.addView(openBtn)
+                      row.addView(delBtn)
+                      appListContainer.addView(row)
+                  }
               }
 
               private fun runShizukuBoost(cmd: String) {
@@ -249,15 +386,15 @@ jobs:
                       while (running) {
                           val isFake = prefs.getBoolean("is_fake", false)
                           val res = if (isFake) {
-                              val target = prefs.getInt("fake_target", 60)
-                              val jitter = if (Random.nextInt(10) < 3) -1 else 0
-                              val displayFps = (target + jitter).coerceAtLeast(1)
-                              "FPS  $displayFps"
+                              val low = prefs.getInt("fake_min", 55)
+                              val high = prefs.getInt("fake_max", 60)
+                              val randomFps = if (high > low) Random.nextInt(low, high + 1) else low
+                              "FPS  $randomFps"
                           } else {
                               getFpsText()
                           }
                           handler.post { if (running) tv.text = res }
-                          Thread.sleep(1000)
+                          Thread.sleep(if (isFake) 500L else 1000L)
                       }
                   }
               }
