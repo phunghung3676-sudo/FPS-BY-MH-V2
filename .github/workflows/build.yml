@@ -153,16 +153,45 @@ jobs:
                   }
                   layout.addView(modeBtn)
 
+                  var fpsTextSize = prefs.getInt("fps_size", 14).coerceIn(8, 36)
+                  val sizeLabel = TextView(this).apply {
+                      text = "\nCO CHU FPS METER: $fpsTextSize (Keo 8 - 36)"
+                      textSize = 14f
+                      setPadding(0, 12, 0, 4)
+                  }
+                  layout.addView(sizeLabel)
+
+                  val sizeSeekBar = SeekBar(this).apply {
+                      max = 28
+                      progress = fpsTextSize - 8
+                      setPadding(16, 8, 16, 16)
+                      setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                          override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                              fpsTextSize = p + 8
+                              sizeLabel.text = "\nCO CHU FPS METER: $fpsTextSize (Keo 8 - 36)"
+                              prefs.edit().putInt("fps_size", fpsTextSize).apply()
+                          }
+                          override fun onStartTrackingTouch(sb: SeekBar?) {}
+                          override fun onStopTrackingTouch(sb: SeekBar?) {
+                              prefs.edit().putInt("fps_size", fpsTextSize).apply()
+                          }
+                      })
+                  }
+                  layout.addView(sizeSeekBar)
+
                   layout.addView(Button(this).apply {
-                      text = "3. Bat FPS Meter"
+                      text = "3. Bat FPS Meter + Nut Noi"
+                      setBackgroundColor(Color.parseColor("#1565C0"))
+                      setTextColor(Color.WHITE)
                       setOnClickListener {
                           saveRange()
+                          prefs.edit().putBoolean("show_fps", true).apply()
                           startFpsOverlay()
                       }
                   })
 
                   layout.addView(Button(this).apply {
-                      text = "Tat FPS Meter"
+                      text = "Tat Tat Ca (FPS + Nut Noi)"
                       setOnClickListener { stopService(Intent(this@MainActivity, FpsService::class.java)) }
                   })
 
@@ -196,7 +225,6 @@ jobs:
                   }
                   layout.addView(boostBtn)
 
-                  // Khu vuc Anh minh hoa + Thanh truot chinh do mo do hoa tu 1% den 100%
                   var selectedPercent = prefs.getInt("gfx_percent", 60).coerceIn(1, 100)
 
                   fun getHintText(pct: Int): String {
@@ -324,7 +352,6 @@ jobs:
                   setContentView(scrollView)
               }
 
-              // View ve anh minh hoa mo phong do mo trong game theo %
               class GfxPreviewView(context: Context) : View(context) {
                   var scalePercent: Int = 60
                   private val paint = Paint()
@@ -334,19 +361,16 @@ jobs:
                       val w = width.coerceAtLeast(100)
                       val h = height.coerceAtLeast(100)
 
-                      // Tao anh goc do net cao 400x200
                       val baseW = 400
                       val baseH = 200
                       val baseBmp = Bitmap.createBitmap(baseW, baseH, Bitmap.Config.ARGB_8888)
                       val c = Canvas(baseBmp)
 
-                      // Ve bau troi va mat dat
                       paint.color = Color.parseColor("#4FC3F7")
                       c.drawRect(0f, 0f, baseW.toFloat(), baseH * 0.6f, paint)
                       paint.color = Color.parseColor("#558B2F")
                       c.drawRect(0f, baseH * 0.6f, baseW.toFloat(), baseH.toFloat(), paint)
 
-                      // Ve nui va nha o xa
                       paint.color = Color.parseColor("#2E7D32")
                       c.drawCircle(90f, baseH * 0.6f, 55f, paint)
                       paint.color = Color.parseColor("#D7CCC8")
@@ -354,28 +378,24 @@ jobs:
                       paint.color = Color.parseColor("#BF360C")
                       c.drawRect(255f, baseH * 0.37f, 345f, baseH * 0.42f, paint)
 
-                      // Ve nhan vat/muc tieu o giua
                       paint.color = Color.parseColor("#FFCA28")
-                      c.drawCircle(200f, 75f, 14f, paint) // Dau
+                      c.drawCircle(200f, 75f, 14f, paint)
                       paint.color = Color.parseColor("#1565C0")
-                      c.drawRect(184f, 92f, 216f, 145f, paint) // Ao
+                      c.drawRect(184f, 92f, 216f, 145f, paint)
                       paint.color = Color.parseColor("#212121")
-                      c.drawRect(186f, 145f, 198f, 180f, paint) // Chan trai
-                      c.drawRect(202f, 145f, 214f, 180f, paint) // Chan phai
+                      c.drawRect(186f, 145f, 198f, 180f, paint)
+                      c.drawRect(202f, 145f, 214f, 180f, paint)
 
-                      // Ve tam ngam do
                       paint.color = Color.RED
                       paint.strokeWidth = 3f
                       c.drawLine(170f, 75f, 230f, 75f, paint)
                       c.drawLine(200f, 45f, 200f, 105f, paint)
 
-                      // Ve chu minh hoa
                       paint.color = Color.WHITE
                       paint.textSize = 18f
                       paint.isAntiAlias = true
                       c.drawText("FREE FIRE - MUC DO NET: $scalePercent%", 14f, 26f, paint)
 
-                      // Thu nho anh theo % roi phong to lai de mo phong chinh xac do mo trong game
                       val ratio = scalePercent.coerceIn(3, 100) / 100f
                       val lowW = (baseW * ratio).toInt().coerceAtLeast(12)
                       val lowH = (baseH * ratio).toInt().coerceAtLeast(6)
@@ -458,9 +478,10 @@ jobs:
                       }
 
                       val openBtn = Button(this).apply {
-                          text = "MO + FPS: $appName"
+                          text = "MO + NUT NOI: $appName"
                           layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
                           setOnClickListener {
+                              prefs.edit().putBoolean("show_fps", true).apply()
                               startFpsOverlay()
                               val launchIntent = packageManager.getLaunchIntentForPackage(pkgName)
                               if (launchIntent != null) {
@@ -519,25 +540,35 @@ jobs:
           import android.app.Service
           import android.content.Context
           import android.content.Intent
+          import android.content.pm.PackageManager
           import android.graphics.Color
           import android.graphics.PixelFormat
           import android.graphics.Typeface
+          import android.graphics.drawable.GradientDrawable
           import android.os.Build
           import android.os.Handler
           import android.os.IBinder
           import android.os.Looper
           import android.view.Gravity
+          import android.view.MotionEvent
+          import android.view.View
           import android.view.WindowManager
+          import android.widget.Button
+          import android.widget.LinearLayout
           import android.widget.TextView
+          import android.widget.Toast
           import rikka.shizuku.Shizuku
           import java.io.BufferedReader
           import java.io.InputStreamReader
           import kotlin.concurrent.thread
+          import kotlin.math.abs
           import kotlin.random.Random
 
           class FpsService : Service() {
               private lateinit var wm: WindowManager
               private lateinit var tv: TextView
+              private lateinit var floatingBubble: TextView
+              private var quickMenuLayout: LinearLayout? = null
               private var running = false
               private val handler = Handler(Looper.getMainLooper())
 
@@ -546,27 +577,36 @@ jobs:
                   if (Build.VERSION.SDK_INT >= 26) {
                       val ch = NotificationChannel("fps", "FPS", NotificationManager.IMPORTANCE_LOW)
                       getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
-                      startForeground(1, Notification.Builder(this, "fps").setContentTitle("FPS Active").setSmallIcon(android.R.drawable.ic_media_play).build())
+                      startForeground(1, Notification.Builder(this, "fps").setContentTitle("FPS & Floating Button Active").setSmallIcon(android.R.drawable.ic_media_play).build())
                   }
                   wm = getSystemService(WINDOW_SERVICE) as WindowManager
+                  val prefs = getSharedPreferences("fps_prefs", Context.MODE_PRIVATE)
+                  val initSize = prefs.getInt("fps_size", 14).toFloat()
+
+                  // 1. Thanh hien thi FPS o goc duoi
                   tv = TextView(this).apply {
                       text = "FPS  60"
                       setTextColor(Color.WHITE)
                       setBackgroundColor(Color.parseColor("#FF000000"))
                       typeface = Typeface.MONOSPACE
-                      textSize = 14f
-                      setPadding(16, 4, 24, 4)
+                      textSize = initSize
+                      visibility = if (prefs.getBoolean("show_fps", true)) View.VISIBLE else View.GONE
+                      setPadding((initSize * 1.1f).toInt(), (initSize * 0.3f).toInt(), (initSize * 1.6f).toInt(), (initSize * 0.3f).toInt())
                   }
                   val flag = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
-                  val params = WindowManager.LayoutParams(-2, -2, flag, 24, PixelFormat.TRANSLUCENT).apply {
+                  val fpsParams = WindowManager.LayoutParams(-2, -2, flag, 24, PixelFormat.TRANSLUCENT).apply {
                       gravity = Gravity.BOTTOM or Gravity.START
                   }
-                  wm.addView(tv, params)
-                  running = true
-                  val prefs = getSharedPreferences("fps_prefs", Context.MODE_PRIVATE)
+                  wm.addView(tv, fpsParams)
 
+                  // 2. Nut noi dieu khien nhanh (keo tha tu do)
+                  setupFloatingBubble(flag, prefs)
+
+                  running = true
                   thread {
                       while (running) {
+                          val currentSize = prefs.getInt("fps_size", 14).toFloat()
+                          val showFps = prefs.getBoolean("show_fps", true)
                           val isFake = prefs.getBoolean("is_fake", false)
                           val res = if (isFake) {
                               val low = prefs.getInt("fake_min", 55)
@@ -576,10 +616,236 @@ jobs:
                           } else {
                               getFpsText()
                           }
-                          handler.post { if (running) tv.text = res }
+                          handler.post {
+                              if (running) {
+                                  tv.visibility = if (showFps) View.VISIBLE else View.GONE
+                                  if (tv.textSize != currentSize) {
+                                      tv.textSize = currentSize
+                                      tv.setPadding((currentSize * 1.1f).toInt(), (currentSize * 0.3f).toInt(), (currentSize * 1.6f).toInt(), (currentSize * 0.3f).toInt())
+                                  }
+                                  tv.text = res
+                              }
+                          }
                           Thread.sleep(if (isFake) 500L else 1000L)
                       }
                   }
+              }
+
+              private fun setupFloatingBubble(flag: Int, prefs: android.content.SharedPreferences) {
+                  val shape = GradientDrawable().apply {
+                      shape = GradientDrawable.OVAL
+                      setColor(Color.parseColor("#E6000000"))
+                      setStroke(4, Color.parseColor("#D32F2F"))
+                  }
+                  floatingBubble = TextView(this).apply {
+                      text = "FF"
+                      setTextColor(Color.WHITE)
+                      textSize = 13f
+                      typeface = Typeface.DEFAULT_BOLD
+                      gravity = Gravity.CENTER
+                      background = shape
+                  }
+
+                  val bubbleParams = WindowManager.LayoutParams(
+                      110, 110, flag,
+                      WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                      PixelFormat.TRANSLUCENT
+                  ).apply {
+                      gravity = Gravity.TOP or Gravity.START
+                      x = 20
+                      y = 300
+                  }
+
+                  var initialX = 0
+                  var initialY = 0
+                  var initialTouchX = 0f
+                  var initialTouchY = 0f
+
+                  floatingBubble.setOnTouchListener { _, event ->
+                      when (event.action) {
+                          MotionEvent.ACTION_DOWN -> {
+                              initialX = bubbleParams.x
+                              initialY = bubbleParams.y
+                              initialTouchX = event.rawX
+                              initialTouchY = event.rawY
+                              true
+                          }
+                          MotionEvent.ACTION_MOVE -> {
+                              bubbleParams.x = initialX + (event.rawX - initialTouchX).toInt()
+                              bubbleParams.y = initialY + (event.rawY - initialTouchY).toInt()
+                              wm.updateViewLayout(floatingBubble, bubbleParams)
+                              true
+                          }
+                          MotionEvent.ACTION_UP -> {
+                              val diffX = abs(event.rawX - initialTouchX)
+                              val diffY = abs(event.rawY - initialTouchY)
+                              if (diffX < 15 && diffY < 15) {
+                                  toggleQuickMenu(flag, prefs)
+                              }
+                              true
+                          }
+                          else -> false
+                      }
+                  }
+
+                  wm.addView(floatingBubble, bubbleParams)
+              }
+
+              private fun toggleQuickMenu(flag: Int, prefs: android.content.SharedPreferences) {
+                  if (quickMenuLayout != null) {
+                      wm.removeView(quickMenuLayout)
+                      quickMenuLayout = null
+                      return
+                  }
+
+                  val menuBg = GradientDrawable().apply {
+                      cornerRadius = 24f
+                      setColor(Color.parseColor("#F2121212"))
+                      setStroke(3, Color.parseColor("#424242"))
+                  }
+
+                  val menu = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      background = menuBg
+                      setPadding(28, 24, 28, 24)
+                  }
+
+                  val title = TextView(this).apply {
+                      text = "MENU NHANH - FF FPS"
+                      setTextColor(Color.parseColor("#FF5252"))
+                      textSize = 14f
+                      typeface = Typeface.DEFAULT_BOLD
+                      gravity = Gravity.CENTER
+                      setPadding(0, 0, 0, 16)
+                  }
+                  menu.addView(title)
+
+                  // 1. Bat / Tat thanh FPS
+                  val toggleFpsBtn = Button(this).apply {
+                      val isShow = prefs.getBoolean("show_fps", true)
+                      text = if (isShow) "An thanh FPS" else "Hien thanh FPS"
+                      textSize = 12f
+                      setOnClickListener {
+                          val next = !prefs.getBoolean("show_fps", true)
+                          prefs.edit().putBoolean("show_fps", next).apply()
+                          tv.visibility = if (next) View.VISIBLE else View.GONE
+                          text = if (next) "An thanh FPS" else "Hien thanh FPS"
+                      }
+                  }
+                  menu.addView(toggleFpsBtn)
+
+                  // 2. Chuyen FPS That / Fake
+                  val toggleModeBtn = Button(this).apply {
+                      val isFake = prefs.getBoolean("is_fake", false)
+                      text = if (isFake) "Che do: FAKE FPS" else "Che do: FPS THAT"
+                      textSize = 12f
+                      setOnClickListener {
+                          val next = !prefs.getBoolean("is_fake", false)
+                          prefs.edit().putBoolean("is_fake", next).apply()
+                          text = if (next) "Che do: FAKE FPS" else "Che do: FPS THAT"
+                      }
+                  }
+                  menu.addView(toggleModeBtn)
+
+                  // 3. Toi uu giam lag ngay trong tran
+                  val boostBtn = Button(this).apply {
+                      text = "Toi uu giam lag & Don RAM"
+                      textSize = 12f
+                      setBackgroundColor(Color.parseColor("#D32F2F"))
+                      setTextColor(Color.WHITE)
+                      setOnClickListener {
+                          if (!Shizuku.pingBinder() || Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+                              Toast.makeText(this@FpsService, "Chua bat Shizuku!", Toast.LENGTH_SHORT).show()
+                              return@setOnClickListener
+                          }
+                          thread {
+                              val cmds = "settings put global window_animation_scale 0 ; settings put global transition_animation_scale 0 ; cmd power set-fixed-performance-mode-enabled true ; am kill-all"
+                              runCmd(cmds)
+                              handler.post {
+                                  Toast.makeText(this@FpsService, "Da toi uu giam lag!", Toast.LENGTH_SHORT).show()
+                              }
+                          }
+                      }
+                  }
+                  menu.addView(boostBtn)
+
+                  // 4. Chinh nhanh do mo do hoa (50% / 70% / Goc 100%)
+                  val gfxRow = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      setPadding(0, 8, 0, 8)
+                  }
+                  fun quickScale(pct: Int) {
+                      if (!Shizuku.pingBinder() || Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+                          Toast.makeText(this@FpsService, "Chua bat Shizuku!", Toast.LENGTH_SHORT).show()
+                          return
+                      }
+                      thread {
+                          if (pct == 100) {
+                              runCmd("wm size reset ; wm density reset")
+                          } else {
+                              val sizeOut = runCmd("wm size")
+                              val denOut = runCmd("wm density")
+                              val sMatch = Regex("Physical size:\\s*(\\d+)x(\\d+)").find(sizeOut)
+                              val dMatch = Regex("Physical density:\\s*(\\d+)").find(denOut)
+                              if (sMatch != null && dMatch != null) {
+                                  val scale = pct / 100.0
+                                  val w = (sMatch.groupValues[1].toInt() * scale).toInt()
+                                  val h = (sMatch.groupValues[2].toInt() * scale).toInt()
+                                  val d = (dMatch.groupValues[1].toInt() * scale).toInt().coerceAtLeast(72)
+                                  runCmd("wm size ${w}x${h} ; wm density $d")
+                              }
+                          }
+                          handler.post {
+                              Toast.makeText(this@FpsService, "Do net do hoa: $pct%", Toast.LENGTH_SHORT).show()
+                          }
+                      }
+                  }
+
+                  val b50 = Button(this).apply { text = "Mo 50%"; textSize = 11f; setOnClickListener { quickScale(50) } }
+                  val b70 = Button(this).apply { text = "Mo 70%"; textSize = 11f; setOnClickListener { quickScale(70) } }
+                  val b100 = Button(this).apply { text = "Goc"; textSize = 11f; setOnClickListener { quickScale(100) } }
+                  gfxRow.addView(b50)
+                  gfxRow.addView(b70)
+                  gfxRow.addView(b100)
+                  menu.addView(gfxRow)
+
+                  // 5. Dong Menu / Tat han nut noi
+                  val bottomRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                  val closeMenuBtn = Button(this).apply {
+                      text = "Thu gon"
+                      textSize = 11f
+                      layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                      setOnClickListener {
+                          if (quickMenuLayout != null) {
+                              wm.removeView(quickMenuLayout)
+                              quickMenuLayout = null
+                          }
+                      }
+                  }
+                  val stopAllBtn = Button(this).apply {
+                      text = "Tat han"
+                      textSize = 11f
+                      setBackgroundColor(Color.parseColor("#424242"))
+                      setTextColor(Color.WHITE)
+                      layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                      setOnClickListener { stopSelf() }
+                  }
+                  bottomRow.addView(closeMenuBtn)
+                  bottomRow.addView(stopAllBtn)
+                  menu.addView(bottomRow)
+
+                  val menuParams = WindowManager.LayoutParams(
+                      WindowManager.LayoutParams.WRAP_CONTENT,
+                      WindowManager.LayoutParams.WRAP_CONTENT,
+                      flag,
+                      WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                      PixelFormat.TRANSLUCENT
+                  ).apply {
+                      gravity = Gravity.CENTER
+                  }
+
+                  quickMenuLayout = menu
+                  wm.addView(menu, menuParams)
               }
 
               private fun getFpsText(): String {
@@ -638,7 +904,9 @@ jobs:
               override fun onDestroy() {
                   running = false
                   super.onDestroy()
-                  wm.removeView(tv)
+                  try { wm.removeView(tv) } catch (_: Exception) {}
+                  try { wm.removeView(floatingBubble) } catch (_: Exception) {}
+                  try { if (quickMenuLayout != null) wm.removeView(quickMenuLayout) } catch (_: Exception) {}
               }
 
               override fun onBind(i: Intent?): IBinder? = null
