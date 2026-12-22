@@ -81,6 +81,34 @@ jobs:
                   }
                   scrollView.addView(layout)
 
+                  // Khu vuc Doi ten Hien thi & Nut Noi
+                  val savedTitle = prefs.getString("custom_title", "FF FPS BOOST") ?: "FF FPS BOOST"
+                  title = savedTitle
+
+                  val nameRow = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      setPadding(0, 0, 0, 16)
+                  }
+                  val nameInput = EditText(this).apply {
+                      hint = "Nhap ten tuy chinh..."
+                      setText(savedTitle)
+                      layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                  }
+                  val saveNameBtn = Button(this).apply {
+                      text = "DOI TEN"
+                      setBackgroundColor(Color.parseColor("#00695C"))
+                      setTextColor(Color.WHITE)
+                      setOnClickListener {
+                          val newName = nameInput.text.toString().trim().ifEmpty { "FF FPS BOOST" }
+                          prefs.edit().putString("custom_title", newName).apply()
+                          title = newName
+                          Toast.makeText(this@MainActivity, "Da doi ten thanh: $newName", Toast.LENGTH_SHORT).show()
+                      }
+                  }
+                  nameRow.addView(nameInput)
+                  nameRow.addView(saveNameBtn)
+                  layout.addView(nameRow)
+
                   layout.addView(Button(this).apply {
                       text = "1. Cap quyen noi man hinh"
                       setOnClickListener {
@@ -224,6 +252,90 @@ jobs:
                       }
                   }
                   layout.addView(boostBtn)
+
+                  // Thanh keo Buff Man (1% - 100%)
+                  var buffPercent = prefs.getInt("buff_screen_pct", 100).coerceIn(1, 100)
+                  val buffLabel = TextView(this).apply {
+                      text = "\nBUFF MAN (NHAY CAM UNG): $buffPercent% (Keo 1 - 100)"
+                      textSize = 14f
+                      setPadding(0, 14, 0, 4)
+                  }
+                  layout.addView(buffLabel)
+
+                  val applyBuffBtn = Button(this).apply {
+                      text = "BUFF MAN ($buffPercent%)"
+                      setBackgroundColor(Color.parseColor("#6A1B9A"))
+                      setTextColor(Color.WHITE)
+                      layoutParams = LinearLayout.LayoutParams(0, -2, 1.3f)
+                  }
+
+                  val buffSeekBar = SeekBar(this).apply {
+                      max = 99
+                      progress = buffPercent - 1
+                      setPadding(16, 8, 16, 12)
+                      setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                          override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                              buffPercent = p + 1
+                              buffLabel.text = "\nBUFF MAN (NHAY CAM UNG): $buffPercent% (Keo 1 - 100)"
+                              applyBuffBtn.text = "BUFF MAN ($buffPercent%)"
+                          }
+                          override fun onStartTrackingTouch(sb: SeekBar?) {}
+                          override fun onStopTrackingTouch(sb: SeekBar?) {
+                              prefs.edit().putInt("buff_screen_pct", buffPercent).apply()
+                          }
+                      })
+                  }
+                  layout.addView(buffSeekBar)
+
+                  val screenRow = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      setPadding(0, 4, 0, 8)
+                  }
+                  applyBuffBtn.setOnClickListener {
+                      if (!checkShizukuReady()) return@setOnClickListener
+                      val pSpeed = Math.round((buffPercent / 100.0) * 7).toInt().coerceIn(0, 7)
+                      val tapDelay = String.format("%.2f", (100 - buffPercent) * 0.003)
+                      val longPress = 150 + ((100 - buffPercent) * 2.5).toInt()
+                      val swapInt = if (buffPercent >= 50) 0 else 1
+                      thread {
+                          val cmds = listOf(
+                              "settings put system pointer_speed $pSpeed",
+                              "settings put secure tap_duration_threshold $tapDelay",
+                              "settings put secure touch_blocking_period 0.0",
+                              "settings put secure long_press_timeout $longPress",
+                              "setprop debug.egl.swapinterval $swapInt"
+                          ).joinToString(" ; ")
+                          runShizukuCmd(cmds)
+                          runOnUiThread {
+                              Toast.makeText(this@MainActivity, "Da Buff Man muc $buffPercent% (Toc do: $pSpeed/7)", Toast.LENGTH_LONG).show()
+                          }
+                      }
+                  }
+                  val resetScreenBtn = Button(this).apply {
+                      text = "MAN GOC"
+                      setBackgroundColor(Color.parseColor("#455A64"))
+                      setTextColor(Color.WHITE)
+                      layoutParams = LinearLayout.LayoutParams(0, -2, 0.7f)
+                      setOnClickListener {
+                          if (!checkShizukuReady()) return@setOnClickListener
+                          thread {
+                              val cmds = listOf(
+                                  "settings put system pointer_speed 0",
+                                  "settings delete secure tap_duration_threshold",
+                                  "settings delete secure touch_blocking_period",
+                                  "settings put secure long_press_timeout 400",
+                                  "setprop debug.egl.swapinterval 1"
+                              ).joinToString(" ; ")
+                              runShizukuCmd(cmds)
+                              runOnUiThread {
+                                  Toast.makeText(this@MainActivity, "Da khoi phuc do nhay man hinh goc!", Toast.LENGTH_SHORT).show()
+                              }
+                          }
+                      }
+                  }
+                  screenRow.addView(applyBuffBtn)
+                  screenRow.addView(resetScreenBtn)
+                  layout.addView(screenRow)
 
                   var selectedPercent = prefs.getInt("gfx_percent", 60).coerceIn(1, 100)
 
@@ -555,6 +667,7 @@ jobs:
           import android.view.WindowManager
           import android.widget.Button
           import android.widget.LinearLayout
+          import android.widget.SeekBar
           import android.widget.TextView
           import android.widget.Toast
           import rikka.shizuku.Shizuku
@@ -583,7 +696,6 @@ jobs:
                   val prefs = getSharedPreferences("fps_prefs", Context.MODE_PRIVATE)
                   val initSize = prefs.getInt("fps_size", 14).toFloat()
 
-                  // 1. Thanh hien thi FPS o goc duoi
                   tv = TextView(this).apply {
                       text = "FPS  60"
                       setTextColor(Color.WHITE)
@@ -599,7 +711,6 @@ jobs:
                   }
                   wm.addView(tv, fpsParams)
 
-                  // 2. Nut noi dieu khien nhanh (keo tha tu do)
                   setupFloatingBubble(flag, prefs)
 
                   running = true
@@ -608,6 +719,9 @@ jobs:
                           val currentSize = prefs.getInt("fps_size", 14).toFloat()
                           val showFps = prefs.getBoolean("show_fps", true)
                           val isFake = prefs.getBoolean("is_fake", false)
+                          val customTitle = prefs.getString("custom_title", "FF FPS BOOST") ?: "FF FPS BOOST"
+                          val badge = customTitle.take(2).uppercase()
+
                           val res = if (isFake) {
                               val low = prefs.getInt("fake_min", 55)
                               val high = prefs.getInt("fake_max", 60)
@@ -618,6 +732,7 @@ jobs:
                           }
                           handler.post {
                               if (running) {
+                                  floatingBubble.text = badge
                                   tv.visibility = if (showFps) View.VISIBLE else View.GONE
                                   if (tv.textSize != currentSize) {
                                       tv.textSize = currentSize
@@ -637,8 +752,9 @@ jobs:
                       setColor(Color.parseColor("#E6000000"))
                       setStroke(4, Color.parseColor("#D32F2F"))
                   }
+                  val customTitle = prefs.getString("custom_title", "FF FPS BOOST") ?: "FF FPS BOOST"
                   floatingBubble = TextView(this).apply {
-                      text = "FF"
+                      text = customTitle.take(2).uppercase()
                       setTextColor(Color.WHITE)
                       textSize = 13f
                       typeface = Typeface.DEFAULT_BOLD
@@ -710,17 +826,17 @@ jobs:
                       setPadding(28, 24, 28, 24)
                   }
 
+                  val customTitle = prefs.getString("custom_title", "FF FPS BOOST") ?: "FF FPS BOOST"
                   val title = TextView(this).apply {
-                      text = "MENU NHANH - FF FPS"
+                      text = customTitle.uppercase()
                       setTextColor(Color.parseColor("#FF5252"))
                       textSize = 14f
                       typeface = Typeface.DEFAULT_BOLD
                       gravity = Gravity.CENTER
-                      setPadding(0, 0, 0, 16)
+                      setPadding(0, 0, 0, 12)
                   }
                   menu.addView(title)
 
-                  // 1. Bat / Tat thanh FPS
                   val toggleFpsBtn = Button(this).apply {
                       val isShow = prefs.getBoolean("show_fps", true)
                       text = if (isShow) "An thanh FPS" else "Hien thanh FPS"
@@ -734,7 +850,6 @@ jobs:
                   }
                   menu.addView(toggleFpsBtn)
 
-                  // 2. Chuyen FPS That / Fake
                   val toggleModeBtn = Button(this).apply {
                       val isFake = prefs.getBoolean("is_fake", false)
                       text = if (isFake) "Che do: FAKE FPS" else "Che do: FPS THAT"
@@ -747,7 +862,44 @@ jobs:
                   }
                   menu.addView(toggleModeBtn)
 
-                  // 3. Toi uu giam lag ngay trong tran
+                  // Thanh keo Buff Man ngay trong Menu Noi (1 - 100%)
+                  var quickBuffPct = prefs.getInt("buff_screen_pct", 100).coerceIn(1, 100)
+                  val buffQuickLabel = TextView(this).apply {
+                      text = "Buff Man: $quickBuffPct%"
+                      setTextColor(Color.WHITE)
+                      textSize = 12f
+                      setPadding(0, 8, 0, 2)
+                  }
+                  menu.addView(buffQuickLabel)
+
+                  val quickBuffSeek = SeekBar(this).apply {
+                      max = 99
+                      progress = quickBuffPct - 1
+                      setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                          override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                              quickBuffPct = p + 1
+                              buffQuickLabel.text = "Buff Man: $quickBuffPct%"
+                          }
+                          override fun onStartTrackingTouch(sb: SeekBar?) {}
+                          override fun onStopTrackingTouch(sb: SeekBar?) {
+                              prefs.edit().putInt("buff_screen_pct", quickBuffPct).apply()
+                              if (Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
+                                  val pSpeed = Math.round((quickBuffPct / 100.0) * 7).toInt().coerceIn(0, 7)
+                                  val tapDelay = String.format("%.2f", (100 - quickBuffPct) * 0.003)
+                                  val longPress = 150 + ((100 - quickBuffPct) * 2.5).toInt()
+                                  val swapInt = if (quickBuffPct >= 50) 0 else 1
+                                  thread {
+                                      runCmd("settings put system pointer_speed $pSpeed ; settings put secure tap_duration_threshold $tapDelay ; settings put secure long_press_timeout $longPress ; setprop debug.egl.swapinterval $swapInt")
+                                      handler.post {
+                                          Toast.makeText(this@FpsService, "Buff Man: $quickBuffPct%", Toast.LENGTH_SHORT).show()
+                                      }
+                                  }
+                              }
+                          }
+                      })
+                  }
+                  menu.addView(quickBuffSeek)
+
                   val boostBtn = Button(this).apply {
                       text = "Toi uu giam lag & Don RAM"
                       textSize = 12f
@@ -769,7 +921,6 @@ jobs:
                   }
                   menu.addView(boostBtn)
 
-                  // 4. Chinh nhanh do mo do hoa (50% / 70% / Goc 100%)
                   val gfxRow = LinearLayout(this).apply {
                       orientation = LinearLayout.HORIZONTAL
                       setPadding(0, 8, 0, 8)
@@ -809,7 +960,6 @@ jobs:
                   gfxRow.addView(b100)
                   menu.addView(gfxRow)
 
-                  // 5. Dong Menu / Tat han nut noi
                   val bottomRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                   val closeMenuBtn = Button(this).apply {
                       text = "Thu gon"
