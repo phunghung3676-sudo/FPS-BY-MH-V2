@@ -81,7 +81,6 @@ jobs:
                   }
                   scrollView.addView(layout)
 
-                  // Khu vuc Doi ten Hien thi & Nut Noi
                   val savedTitle = prefs.getString("custom_title", "FF FPS BOOST") ?: "FF FPS BOOST"
                   title = savedTitle
 
@@ -134,6 +133,39 @@ jobs:
                           }
                       }
                   })
+
+                  // Nut Giu Shizuku / Stellar khong bi tat khi cam OTG hoac Sac
+                  val keepShizukuBtn = Button(this).apply {
+                      text = "GIU SHIZUKU (CHONG TAT OTG / SAC)"
+                      setBackgroundColor(Color.parseColor("#0277BD"))
+                      setTextColor(Color.WHITE)
+                      setOnClickListener {
+                          if (!checkShizukuReady()) return@setOnClickListener
+                          text = "Dang khoa chong tat Shizuku..."
+                          isEnabled = false
+                          thread {
+                              val pkgs = listOf("moe.shizuku.privileged.api", "rikka.sui", "com.stellar.manager", packageName)
+                              val cmdList = mutableListOf(
+                                  "settings put global adb_enabled 1",
+                                  "settings put global stay_on_while_plugged_in 3",
+                                  "settings put global usb_mass_storage_enabled 0"
+                              )
+                              for (p in pkgs) {
+                                  cmdList.add("dumpsys deviceidle whitelist +$p")
+                                  cmdList.add("cmd appops set $p RUN_IN_BACKGROUND allow")
+                                  cmdList.add("cmd appops set $p RUN_ANY_IN_BACKGROUND allow")
+                              }
+                              runShizukuCmd(cmdList.joinToString(" ; "))
+                              runOnUiThread {
+                                  text = "DA KHOA SHIZUKU (CHI TAT KHI KDL)"
+                                  setBackgroundColor(Color.parseColor("#2E7D32"))
+                                  isEnabled = true
+                                  Toast.makeText(this@MainActivity, "Da khoa Shizuku/Stellar! Khong bi tat khi doi OTG & Sac.", Toast.LENGTH_LONG).show()
+                              }
+                          }
+                      }
+                  }
+                  layout.addView(keepShizukuBtn)
 
                   val rangeRow = LinearLayout(this).apply {
                       orientation = LinearLayout.HORIZONTAL
@@ -253,7 +285,6 @@ jobs:
                   }
                   layout.addView(boostBtn)
 
-                  // Thanh keo Buff Man (1% - 100%)
                   var buffPercent = prefs.getInt("buff_screen_pct", 100).coerceIn(1, 100)
                   val buffLabel = TextView(this).apply {
                       text = "\nBUFF MAN (NHAY CAM UNG): $buffPercent% (Keo 1 - 100)"
@@ -862,7 +893,6 @@ jobs:
                   }
                   menu.addView(toggleModeBtn)
 
-                  // Thanh keo Buff Man ngay trong Menu Noi (1 - 100%)
                   var quickBuffPct = prefs.getInt("buff_screen_pct", 100).coerceIn(1, 100)
                   val buffQuickLabel = TextView(this).apply {
                       text = "Buff Man: $quickBuffPct%"
